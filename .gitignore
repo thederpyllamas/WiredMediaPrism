@@ -1,0 +1,7 @@
+/build/
+/build-android/
+/CMakeFiles/
+/CMakeCache.txt
+/cmake-build-*/
+*.spv
+*.tmp

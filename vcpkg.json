@@ -1,0 +1,10 @@
+{
+  "name": "wired-media-prism",
+  "version-string": "0.1.0",
+  "builtin-baseline": "69ccac13b144635f9144fc2aa83767c0b9d6a056",
+  "dependencies": [
+    "libarchive",
+    "sdl2",
+    "vulkan"
+  ]
+}

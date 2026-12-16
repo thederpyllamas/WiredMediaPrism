@@ -1,0 +1,10 @@
+id = "warped_spectrum"
+name = "Warped Spectrum Ribbon"
+version = 1
+entrypoint = "main"
+fullscreen_triangle = true
+[[pass]]
+name = "scene"
+stage = "fragment"
+source = "passes/scene.frag"
+output = "swapchain"

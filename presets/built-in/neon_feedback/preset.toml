@@ -1,0 +1,18 @@
+id = "neon_feedback"
+name = "Neon Feedback Matrix"
+version = 1
+entrypoint = "main"
+fullscreen_triangle = true
+
+[[pass]]
+name = "scene"
+stage = "fragment"
+source = "passes/scene.frag"
+output = "swapchain"
+
+[feedback]
+enabled = true
+ping_pong = ["feedback_a", "feedback_b"]
+clear_on_preset_change = true
+decay = 0.975
+
