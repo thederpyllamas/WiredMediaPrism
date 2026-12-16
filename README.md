@@ -7,8 +7,9 @@ capture, and a live gamepad/mouse “light synthesizer” mode.
 
 ## Continuous integration
 
-GitHub Actions builds and tests the desktop targets on Linux, Windows, and macOS,
-and cross-compiles the Android `arm64-v8a` native target with the Android NDK.
+GitHub Actions builds Linux natively and cross-compiles Windows x64 (MinGW) and
+Android `arm64-v8a` (NDK) on Ubuntu runners. macOS is built on a macOS runner because
+a genuine macOS build requires Apple's SDK, which is not shipped with Ubuntu runners.
 
 ## Presets
 

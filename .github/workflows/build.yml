@@ -9,93 +9,127 @@ permissions:
   contents: read
 
 jobs:
-  desktop:
-    name: Desktop (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  ubuntu-targets:
+    name: Ubuntu build (${{ matrix.target }})
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-24.04
-          - windows-2022
-          - macos-15
+        target:
+          - linux
+          - windows-x64
+          - android-arm64
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
 
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
+      - name: Install Linux build dependencies
+        if: matrix.target == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build pkg-config libsdl2-dev libarchive-dev libvulkan-dev
 
-      - name: Install macOS dependencies
-        if: runner.os == 'macOS'
-        run: brew install cmake ninja pkg-config sdl2 libarchive vulkan-loader vulkan-headers molten-vk
+      - name: Configure Linux
+        if: matrix.target == 'linux'
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWMP_BUILD_TESTS=ON
 
-      - name: Set up vcpkg dependencies
-        if: runner.os == 'Windows'
+      - name: Build and test Linux
+        if: matrix.target == 'linux'
+        run: |
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+
+      - name: Install MinGW cross compiler
+        if: matrix.target == 'windows-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+
+      - name: Set up vcpkg for Windows dependencies
+        if: matrix.target == 'windows-x64'
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgDirectory: ${{ runner.temp }}/vcpkg
           vcpkgJsonGlob: vcpkg.json
           runVcpkgInstall: true
+        env:
+          VCPKG_DEFAULT_TRIPLET: x64-mingw-static
+          VCPKG_DEFAULT_HOST_TRIPLET: x64-linux
+          VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/cmake/triplets
 
-      - name: Configure (Linux and macOS)
-        if: runner.os != 'Windows'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWMP_BUILD_TESTS=ON
-
-      - name: Configure (Windows)
-        if: runner.os == 'Windows'
+      - name: Configure Windows cross-build
+        if: matrix.target == 'windows-x64'
         run: >
-          cmake -S . -B build -G Ninja
+          cmake -S . -B build-windows -G Ninja
           -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_TOOLCHAIN_FILE=${{ runner.temp }}/vcpkg/scripts/buildsystems/vcpkg.cmake
-          -DWMP_BUILD_TESTS=ON
+          -DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake
+          -DVCPKG_TARGET_TRIPLET=x64-mingw-static
+          -DVCPKG_OVERLAY_TRIPLETS=${{ github.workspace }}/cmake/triplets
+          -DWMP_BUILD_TESTS=OFF
 
-      - name: Build
-        run: cmake --build build --config Release
-
-      - name: Test
-        run: ctest --test-dir build --build-config Release --output-on-failure
-
-  android:
-    name: Android (arm64-v8a)
-    runs-on: ubuntu-24.04
-    env:
-      ANDROID_ABI: arm64-v8a
-      ANDROID_PLATFORM: android-26
-      VCPKG_DEFAULT_TRIPLET: arm64-android
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - name: Build Windows target
+        if: matrix.target == 'windows-x64'
+        run: cmake --build build-windows --parallel 2
 
       - name: Set up Android SDK
+        if: matrix.target == 'android-arm64'
         uses: android-actions/setup-android@v3
 
       - name: Install Android NDK
+        if: matrix.target == 'android-arm64'
         run: |
           sdkmanager "ndk;27.2.12479018"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
-      - name: Set up vcpkg dependencies
+      - name: Set up vcpkg for Android dependencies
+        if: matrix.target == 'android-arm64'
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgDirectory: ${{ runner.temp }}/vcpkg
           vcpkgJsonGlob: vcpkg.json
           runVcpkgInstall: true
+        env:
+          VCPKG_DEFAULT_TRIPLET: arm64-android
+          VCPKG_DEFAULT_HOST_TRIPLET: x64-linux
+          VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/cmake/triplets
 
-      - name: Configure Android build
+      - name: Configure Android cross-build
+        if: matrix.target == 'android-arm64'
         run: >
           cmake -S . -B build-android -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake
           -DVCPKG_TARGET_TRIPLET=arm64-android
+          -DVCPKG_OVERLAY_TRIPLETS=${{ github.workspace }}/cmake/triplets
           -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake
-          -DANDROID_ABI=$ANDROID_ABI
-          -DANDROID_PLATFORM=$ANDROID_PLATFORM
+          -DANDROID_ABI=arm64-v8a
+          -DANDROID_PLATFORM=android-26
           -DWMP_ENABLE_VALIDATION=OFF
           -DWMP_BUILD_TESTS=OFF
 
-      - name: Build Android native target
-        run: cmake --build build-android --config Release
+      - name: Build Android target
+        if: matrix.target == 'android-arm64'
+        run: cmake --build build-android --parallel 2
+
+  macos:
+    name: macOS
+    runs-on: macos-15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Install dependencies
+        run: brew install cmake ninja pkg-config sdl2 libarchive vulkan-loader vulkan-headers molten-vk
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWMP_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
